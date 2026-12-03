@@ -76,7 +76,7 @@ public class Cultivation extends JavaPlugin implements SlimefunAddon {
         this.displayGroupManager = new DisplayGroupManager(this);
         this.registry = new Registry();
 
-        // Machine speeds must be known before the machines are created
+        // The machines are registered for machine-speed.yml (Slimefun fork) before they are created
         MachineSpeed.load(this);
         setupItems();
         setupStats();

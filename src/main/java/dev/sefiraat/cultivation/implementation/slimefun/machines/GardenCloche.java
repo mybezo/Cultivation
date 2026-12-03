@@ -60,8 +60,6 @@ public class GardenCloche extends SlimefunItem implements EnergyNetComponent, Re
     public static final int CAPACITY = 2500;
 
     private final int multiplier;
-    // Speed from speed.yml (CLT_GARDEN_CLOCHE, also used by the compressed cloches), multiplies the harvest chance
-    private final double speed;
 
     public GardenCloche(ItemGroup itemGroup, SlimefunItemStack item, RecipeType recipeType, ItemStack[] recipe) {
         this(itemGroup, item, recipeType, recipe, 1);
@@ -76,7 +74,6 @@ public class GardenCloche extends SlimefunItem implements EnergyNetComponent, Re
     ) {
         super(itemGroup, item, recipeType, recipe);
         this.multiplier = Math.max(1, multiplier);
-        this.speed = MachineSpeed.getSpeed(MachineSpeed.GARDEN_CLOCHE);
     }
 
     /**
@@ -118,7 +115,9 @@ public class GardenCloche extends SlimefunItem implements EnergyNetComponent, Re
                             return;
                         }
                         FloraLevelProfile profile = FloraLevelProfile.fromItemStack(possiblePlant);
-                        // The speed multiplies the chance per tick; at most one harvest per tick
+                        // The speed (machine-speed.yml of the Slimefun fork, CLT_GARDEN_CLOCHE, also used by the
+                        // compressed cloches) multiplies the chance per tick; at most one harvest per tick
+                        double speed = MachineSpeed.getSpeed(MachineSpeed.GARDEN_CLOCHE);
                         double growthRate = Math.min(1, plant.getGrowthRate(profile) * speed);
                         double rand = ThreadLocalRandom.current().nextDouble();
                         if (rand < growthRate) {

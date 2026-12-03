@@ -2,61 +2,33 @@ package dev.sefiraat.cultivation.implementation.utils;
 
 import dev.sefiraat.cultivation.Cultivation;
 import io.github.thebusybiscuit.slimefun4.implementation.Slimefun;
+import java.io.File;
+import javax.annotation.Nonnull;
 import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.configuration.file.YamlConfiguration;
 
-import javax.annotation.Nonnull;
-import java.io.File;
-import java.io.IOException;
-import java.util.HashMap;
-import java.util.LinkedHashMap;
-import java.util.Locale;
-import java.util.Map;
-
 /**
- * Machine speed from {@code speed.yml}: every machine has a fixed base time and a speed multiplier (default 1).
- * Real time = base time / speed, rounded to Slimefun ticks and never faster than one tick.
- * <p>
- * Everything is read and calculated once when the plugin starts; machines only read the stored numbers.
- * Item lore is never changed by the speed, so items stay identical.
+ * The machine speeds of Cultivation. The speed of a machine is set by the mybezo Slimefun edition
+ * ({@code machine-speed.yml} or {@code /sf tick speed}), see {@link SpeedHook}: a multiplier where 1 is the base time,
+ * 2 is twice as fast and 0.5 half as fast. The base times never change the items: the lore always shows them.
  */
 public final class MachineSpeed {
-
-    public static final String FILE_NAME = "speed.yml";
 
     public static final String GARDEN_CLOCHE = "CLT_GARDEN_CLOCHE";
     public static final String GENETIC_RECOMBINATOR = "CLT_GENETIC_RECOMBINATOR";
     public static final String PROPAGATION = "CLT_PROPAGATION";
 
-    /**
-     * The Garden Cloche has no fixed time (every tick a plant has a chance to be harvested),
-     * so its maximum is a fixed limit instead: 1000 makes the slowest plant (Legend, Level 1) harvest every tick.
-     */
-    private static final double GARDEN_CLOCHE_MAX_SPEED = 1000;
+    private static final String OLD_FILE_NAME = "speed.yml";
 
-    /**
-     * The shortest base time in real seconds of each machine with a fixed time, used for its maximum speed.
-     */
-    private static final Map<String, Double> SHORTEST_BASE_SECONDS = new LinkedHashMap<>();
-
-    static {
-        SHORTEST_BASE_SECONDS.put(GENETIC_RECOMBINATOR, 15.0);
-        // Propagation takes 180 s (Strength 1) down to 30 s (Strength 10)
-        SHORTEST_BASE_SECONDS.put(PROPAGATION, 30.0);
-    }
-
-    private static final Map<String, Double> speeds = new HashMap<>();
     private static double tickSeconds = 0.5;
 
     private MachineSpeed() {
         throw new IllegalStateException("Utility class");
     }
 
-    /**
-     * @return The speed multiplier of the machine, 1 when it isn't configured
-     */
-    public static double getSpeed(@Nonnull String id) {
-        return speeds.getOrDefault(id, 1.0);
+    @Nonnull
+    private static String[] getIds() {
+        return new String[] {GARDEN_CLOCHE, GENETIC_RECOMBINATOR, PROPAGATION};
     }
 
     /**
@@ -67,100 +39,62 @@ public final class MachineSpeed {
     }
 
     /**
-     * Converts a base time of the machine into Slimefun ticks at its speed: rounded to the nearest tick,
-     * never less than one tick.
+     * Converts a base time into Slimefun ticks at the speed of the machine (speed multiplier and the automatic factor),
+     * rounded to the nearest tick and never less than one tick. Call it when an operation starts.
      */
     public static int toTicks(@Nonnull String id, double baseSeconds) {
-        long ticks = Math.round(baseSeconds / getSpeed(id) / tickSeconds);
-        return (int) Math.max(1, Math.min(ticks, Integer.MAX_VALUE));
+        long base = Math.max(1, Math.round(baseSeconds / tickSeconds));
+        return Math.max(1, SpeedHook.ticks(id, (int) Math.min(base, Integer.MAX_VALUE)));
     }
 
     /**
-     * Loads {@code speed.yml}, creating it from the jar when it doesn't exist. Machines missing from the server's
-     * file are added with speed 1, existing values are kept. Must be called before the machines are created.
+     * @return The speed of the machine, 1 when it is not changed
+     */
+    public static double getSpeed(@Nonnull String id) {
+        return SpeedHook.speed(id);
+    }
+
+    /**
+     * Registers the machines in machine-speed.yml of the Slimefun fork and moves the speeds of the old
+     * {@code speed.yml} there (once). Must be called before the machines are created.
      */
     public static void load(@Nonnull Cultivation plugin) {
-        int tickRate = Math.max(1, Slimefun.getTickerTask().getTickRate());
-        tickSeconds = tickRate / 20.0;
+        tickSeconds = Math.max(1, Slimefun.getTickerTask().getTickRate()) / 20.0;
 
-        File file = new File(plugin.getDataFolder(), FILE_NAME);
-        if (!file.exists()) {
-            plugin.saveResource(FILE_NAME, false);
-        }
-        // Only the server's file is read, so the jar's defaults never hide a missing entry
-        FileConfiguration config = YamlConfiguration.loadConfiguration(file);
-
-        boolean changed = false;
         for (String id : getIds()) {
-            if (!config.isSet(id)) {
-                config.set(id, 1);
-                changed = true;
-            }
-        }
-        if (changed) {
-            try {
-                config.save(file);
-            } catch (IOException e) {
-                Cultivation.logWarning("Could not save " + FILE_NAME + ": " + e.getMessage());
-            }
+            SpeedHook.register(id);
         }
 
-        speeds.clear();
+        File old = new File(plugin.getDataFolder(), OLD_FILE_NAME);
+        if (!old.exists()) {
+            return;
+        }
+
+        FileConfiguration config = YamlConfiguration.loadConfiguration(old);
+        int moved = 0;
         for (String id : getIds()) {
-            speeds.put(id, readSpeed(config, id));
-        }
-    }
-
-    @Nonnull
-    private static String[] getIds() {
-        return new String[]{GARDEN_CLOCHE, GENETIC_RECOMBINATOR, PROPAGATION};
-    }
-
-    private static double readSpeed(@Nonnull FileConfiguration config, @Nonnull String id) {
-        Object raw = config.get(id);
-        Double speed = null;
-        if (raw instanceof Number number) {
-            speed = number.doubleValue();
-        } else if (raw != null) {
-            try {
-                speed = Double.parseDouble(raw.toString().trim());
-            } catch (NumberFormatException ignored) {
-                // handled below
+            Object raw = config.get(id);
+            double speed = raw instanceof Number number ? number.doubleValue() : parse(raw);
+            // keep a value which was already set in machine-speed.yml
+            if (speed > 0 && !Double.isInfinite(speed) && speed != 1.0
+                && SpeedHook.multiplier(id) == 1.0 && SpeedHook.set(id, speed)) {
+                moved++;
             }
         }
-        if (speed == null || speed.isNaN() || speed.isInfinite() || speed <= 0) {
-            Cultivation.logWarning(FILE_NAME + ": invalid " + id + ": " + raw + " (must be above 0). Using 1.");
-            return 1;
+        if (old.renameTo(new File(plugin.getDataFolder(), OLD_FILE_NAME + ".old"))) {
+            Cultivation.logWarning(OLD_FILE_NAME + " is replaced by machine-speed.yml of Slimefun (" + moved
+                + " speeds moved, the old file was renamed to " + OLD_FILE_NAME + ".old). Use /sf tick speed to change the speed.");
         }
-
-        double maxSpeed = getMaxSpeed(id);
-        if (speed > maxSpeed) {
-            Cultivation.logWarning(FILE_NAME + ": " + id + ": " + format(speed)
-                + " is above the maximum " + format(maxSpeed) + ", using the maximum.");
-            return maxSpeed;
-        }
-        return speed;
     }
 
-    /**
-     * The speed at which the shortest base time takes exactly one tick.
-     */
-    private static double getMaxSpeed(@Nonnull String id) {
-        if (GARDEN_CLOCHE.equals(id)) {
-            return GARDEN_CLOCHE_MAX_SPEED;
+    private static double parse(Object raw) {
+        if (raw == null) {
+            return -1;
         }
-        return SHORTEST_BASE_SECONDS.getOrDefault(id, tickSeconds) / tickSeconds;
-    }
-
-    /**
-     * "2" for whole numbers, "1.5" / "2.25" otherwise.
-     */
-    @Nonnull
-    public static String format(double value) {
-        if (value == Math.rint(value)) {
-            return String.valueOf((long) value);
+        try {
+            return Double.parseDouble(raw.toString().trim());
+        } catch (NumberFormatException e) {
+            return -1;
         }
-        String text = String.format(Locale.ROOT, "%.2f", value);
-        return text.replaceAll("0+$", "").replaceAll("\\.$", "");
     }
 }

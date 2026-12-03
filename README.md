@@ -21,8 +21,8 @@ A build can also be started by hand with **Run workflow** on the same page.
 ### Requirements
 
 - Minecraft 1.19.4 or newer
-- [Slimefun4](https://github.com/SlimefunGuguProject/Slimefun4) (SlimefunGuguProject build)
-- [GuizhanLibPlugin](https://50l.cc/gzlib)
+- The [mybezo Slimefun edition](https://github.com/mybezo/Slimefun4-Gugu) ([latest build](https://github.com/mybezo/Slimefun4-Gugu/releases/tag/exp)); the machine speed needs it
+- [GuizhanLibPlugin](https://github.com/mybezo/GuizhanLibPlugin)
 
 You can find a fuller guide to Cultivation in the original [Documentation Pages](https://sefiraat.dev).
 
@@ -125,27 +125,32 @@ All files are in `plugins/Cultivation/`. Changes need a server restart; missing 
 |---|---|
 | `config.yml` | Auto update and debug messages |
 | `compressed.yml` | The compressed Garden Cloches (enable all, each tier, each machine) |
-| `speed.yml` | The speed of the machines |
+| `speed.yml` | No longer used: the speed is set in Slimefun's `machine-speed.yml` (see below) |
 
-### Machine speed (`speed.yml`)
+### Machine speed (Slimefun `machine-speed.yml`)
 
-Every machine has a fixed base time and a speed (default `1`). **Real time = base time / speed**: `2` is twice as fast, `0.5` half as fast, decimals are allowed.
+The speed of the machines is set by the [mybezo Slimefun edition](https://github.com/mybezo/Slimefun4-Gugu), not by Cultivation: edit
+`plugins/Slimefun/machine-speed.yml` (then `/sf tick speed reload`) or use the command:
 
-```yaml
-CLT_GARDEN_CLOCHE: 1
-CLT_GENETIC_RECOMBINATOR: 1
-CLT_PROPAGATION: 1
+```
+/sf tick speed CLT_GENETIC_RECOMBINATOR 2   # twice as fast
+/sf tick speed all 1                        # back to the base time
+/sf tick speed auto on                      # compensate a slow Slimefun tick automatically
 ```
 
-| Machine | Base time | Max speed |
-|---|---|---|
-| Garden Cloche | No fixed time: every tick a plant has a chance to be harvested. The speed multiplies that chance, so the average time between harvests is divided by the speed (at most one harvest per tick). The compressed cloches use this speed too. | 1000 |
-| Genetic Recombinator | 15 s per mutation | 30 |
-| Propagation | 180 s (Strength 1) to 30 s (Strength 10) per breed | 60 |
+The value is a **speed multiplier**: `1` = the base time, `2` = twice as fast, `0.5` = half as fast.
 
-- Times are rounded to Slimefun ticks (default 0.5 s) and are never faster than one tick; the maximum speeds follow Slimefun's tick rate.
-- A speed above the maximum uses the maximum; 0, negative or invalid values use 1. Both are logged in the console.
+| Machine | ID | Base time |
+|---|---|---|
+| Garden Cloche | `CLT_GARDEN_CLOCHE` | No fixed time: every tick a plant has a chance to be harvested. The speed multiplies that chance, so the average time between harvests is divided by the speed (at most one harvest per tick). The compressed cloches use this speed too. |
+| Genetic Recombinator | `CLT_GENETIC_RECOMBINATOR` | 15 s per mutation |
+| Propagation (Plant Breeder) | `CLT_PROPAGATION` | 180 s (Strength 1) to 30 s (Strength 10) per breed |
+
+- Times are rounded to Slimefun ticks (default 0.5 s) and are never faster than one tick.
+- The energy per tick of the Genetic Recombinator and the Propagation follows the speed, so the **energy per mutation or breed stays the same**. The Garden Cloche uses its energy per harvest, so it is not affected.
 - The item lore always shows the base time, so items stay identical (stacking, cargo, networks).
+- The old `speed.yml` of Cultivation is no longer used: its speeds are moved to `machine-speed.yml` once and the file is renamed to `speed.yml.old`.
+- Without the mybezo Slimefun edition the machines run at their base time.
 - Other machines, like the kitchen counters, work instantly and have no speed. How fast plants grow in the world is the `growth-rate` item setting in Slimefun's `Items.yml`.
 
 ## Building

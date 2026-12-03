@@ -8,6 +8,7 @@ import dev.sefiraat.cultivation.api.slimefun.items.plants.CultivationPlant;
 import dev.sefiraat.cultivation.api.slimefun.plant.BreedingPair;
 import dev.sefiraat.cultivation.implementation.slimefun.CultivationStacks;
 import dev.sefiraat.cultivation.implementation.utils.MachineSpeed;
+import dev.sefiraat.cultivation.implementation.utils.SpeedHook;
 import dev.sefiraat.sefilib.string.Theme;
 import io.github.thebusybiscuit.slimefun4.api.items.ItemGroup;
 import io.github.thebusybiscuit.slimefun4.api.items.SlimefunItem;
@@ -70,15 +71,10 @@ public class PlantBreeder extends SlimefunItem
     private static final int MAX_STAT = 10;
 
     private final MachineProcessor<BreedingOperation> processor = new MachineProcessor<>(this);
-    // Ticks per breed for Strength 1 to 10 at the speed from speed.yml, calculated once
-    private final int[] processTicks = new int[MAX_STAT];
 
     @ParametersAreNonnullByDefault
     public PlantBreeder(ItemGroup itemGroup, SlimefunItemStack item, RecipeType recipeType, ItemStack[] recipe) {
         super(itemGroup, item, recipeType, recipe);
-        for (int strength = 1; strength <= MAX_STAT; strength++) {
-            processTicks[strength - 1] = MachineSpeed.toTicks(MachineSpeed.PROPAGATION, getBaseSeconds(strength));
-        }
     }
 
     @Nonnull
@@ -195,11 +191,13 @@ public class PlantBreeder extends SlimefunItem
         }
 
         if (!operation.isFinished()) {
-            if (getCharge(block.getLocation()) < ENERGY_CONSUMPTION) {
+            // the energy per tick follows the speed, so the energy of one breed stays the same
+            int energy = SpeedHook.scaleEnergy(MachineSpeed.PROPAGATION, ENERGY_CONSUMPTION, getCapacity());
+            if (getCharge(block.getLocation()) < energy) {
                 setStatus(menu, Material.RED_STAINED_GLASS_PANE, Theme.ERROR.apply("No Power"));
                 return;
             }
-            removeCharge(block.getLocation(), ENERGY_CONSUMPTION);
+            removeCharge(block.getLocation(), energy);
             operation.addProgress(1);
             updateProgress(menu, operation);
             return;
@@ -272,7 +270,7 @@ public class PlantBreeder extends SlimefunItem
     }
 
     private int getProcessTicks(int strength) {
-        return processTicks[Math.max(1, Math.min(MAX_STAT, strength)) - 1];
+        return MachineSpeed.toTicks(MachineSpeed.PROPAGATION, getBaseSeconds(Math.max(1, Math.min(MAX_STAT, strength))));
     }
 
     private static int average(int a, int b) {
