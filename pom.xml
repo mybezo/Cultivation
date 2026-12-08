@@ -45,7 +45,7 @@
     </scm>
 
     <build>
-        <finalName>${project.name} v${project.version}</finalName>
+        <finalName>SF_${project.name} v${project.version}</finalName>
         <plugins>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
